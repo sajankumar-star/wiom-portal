@@ -637,6 +637,245 @@ def _digest_loop():
 if os.environ.get('SLACK_DIGEST', '1') == '1' and KEKA_CLIENT_SECRET:
     threading.Thread(target=_digest_loop, daemon=True).start()
 
+# ─── GMAIL SYNC: IT inbox emails → Requests & Issues, bill emails → Expenses ──
+# Reads ONE mailbox (GMAIL_SYNC_MAILBOX) read-only via a Google service account
+# with domain-wide delegation, scope gmail.readonly. Set in Railway:
+#   GOOGLE_SERVICE_ACCOUNT_JSON  (raw JSON or base64 of the key file)
+#   GMAIL_SYNC_MAILBOX           e.g. it@wiom.in
+#   GMAIL_SYNC_DAYS              how far back to look (default 30)
+# New emails are merged into wiom_keka_email_requests / wiom_keka_email_bills;
+# items already there keep their status (Open / Done / Ignored / Added).
+import base64, re, html as _html
+
+GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly'
+GMAIL_MAX_PER_SYNC = 60
+_gmail_tok = {'token': None, 'exp': 0}
+
+def _google_key():
+    raw = os.environ.get('GOOGLE_SERVICE_ACCOUNT_JSON', '').strip()
+    if not raw:
+        return None
+    try:
+        text = raw if raw.startswith('{') else base64.b64decode(raw).decode()
+        key = json.loads(text)
+        return key if key.get('client_email') and key.get('private_key') else None
+    except Exception:
+        return None
+
+def _gmail_configured():
+    return bool(_google_key() and os.environ.get('GMAIL_SYNC_MAILBOX'))
+
+def _b64url(b):
+    return base64.urlsafe_b64encode(b).rstrip(b'=').decode()
+
+def _gmail_access_token():
+    if _gmail_tok['token'] and _gmail_tok['exp'] > time.time() + 60:
+        return _gmail_tok['token']
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding
+    key = _google_key()
+    now = int(time.time())
+    header = _b64url(json.dumps({'alg': 'RS256', 'typ': 'JWT'}).encode())
+    claim = _b64url(json.dumps({
+        'iss': key['client_email'], 'sub': os.environ['GMAIL_SYNC_MAILBOX'],
+        'scope': GMAIL_SCOPE, 'aud': 'https://oauth2.googleapis.com/token',
+        'iat': now, 'exp': now + 3600,
+    }).encode())
+    unsigned = (header + '.' + claim).encode()
+    pkey = serialization.load_pem_private_key(key['private_key'].encode(), password=None)
+    sig = pkey.sign(unsigned, padding.PKCS1v15(), hashes.SHA256())
+    body = urllib.parse.urlencode({
+        'grant_type': 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+        'assertion': unsigned.decode() + '.' + _b64url(sig),
+    }).encode()
+    req = urllib.request.Request('https://oauth2.googleapis.com/token', data=body,
+                                 headers={'Content-Type': 'application/x-www-form-urlencoded'})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            d = json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        raise Exception('Google auth failed: %s' % e.read().decode()[:300])
+    _gmail_tok.update(token=d['access_token'], exp=time.time() + int(d.get('expires_in', 3600)))
+    return _gmail_tok['token']
+
+def _gmail_get(path, **params):
+    url = 'https://gmail.googleapis.com/gmail/v1/users/me/' + path
+    if params:
+        url += '?' + urllib.parse.urlencode(params, doseq=True)
+    req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + _gmail_access_token()})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        raise Exception('Gmail API %s: %s' % (e.code, e.read().decode()[:300]))
+
+def _gmail_search(q):
+    ids, page = [], None
+    while len(ids) < GMAIL_MAX_PER_SYNC:
+        params = {'q': q, 'maxResults': 50}
+        if page:
+            params['pageToken'] = page
+        d = _gmail_get('messages', **params)
+        ids += [m['id'] for m in d.get('messages', [])]
+        page = d.get('nextPageToken')
+        if not page:
+            break
+    return ids[:GMAIL_MAX_PER_SYNC]
+
+def _gmail_text(payload):
+    """Plain text of a message: text/plain part if present, else stripped HTML."""
+    plain, htm = [], []
+    def walk(p):
+        mt, data = p.get('mimeType', ''), (p.get('body') or {}).get('data')
+        if data and mt == 'text/plain':
+            plain.append(base64.urlsafe_b64decode(data + '===').decode('utf-8', 'replace'))
+        elif data and mt == 'text/html':
+            htm.append(base64.urlsafe_b64decode(data + '===').decode('utf-8', 'replace'))
+        for c in p.get('parts') or []:
+            walk(c)
+    walk(payload)
+    if plain:
+        return '\n'.join(plain)
+    t = re.sub(r'(?is)<(script|style).*?</\1>', ' ', '\n'.join(htm))
+    return _html.unescape(re.sub(r'<[^>]+>', ' ', t))
+
+def _gmail_attachments(payload):
+    out = []
+    def walk(p):
+        if p.get('filename'):
+            out.append(p['filename'])
+        for c in p.get('parts') or []:
+            walk(c)
+    walk(payload)
+    return out
+
+_AMT_RE = re.compile(r'(?:₹|rs\.?|inr)\s*([\d,]+(?:\.\d{1,2})?)', re.I)
+_TOTAL_RE = re.compile(r'(?:grand\s+total|total\s+amount|amount\s+(?:payable|paid|due)|invoice\s+total|net\s+payable|total)'
+                       r'[^\d₹]{0,25}(?:₹|rs\.?|inr)?\s*([\d,]+(?:\.\d{1,2})?)', re.I)
+
+def _guess_amount(text):
+    """Best guess at a bill's total: the 'Total …' figure if found, else the largest ₹ amount."""
+    def num(s):
+        try:
+            return float(s.replace(',', ''))
+        except ValueError:
+            return 0.0
+    totals = [num(m) for m in _TOTAL_RE.findall(text)]
+    totals = [t for t in totals if t > 0]
+    if totals:
+        return max(totals)
+    amts = [num(m) for m in _AMT_RE.findall(text)]
+    amts = [a for a in amts if a > 0]
+    return max(amts) if amts else None
+
+def _parse_from(v):
+    m = re.match(r'\s*"?([^"<]*)"?\s*<([^>]+)>', v or '')
+    if m:
+        return m.group(1).strip() or m.group(2), m.group(2).strip().lower()
+    return (v or '').strip(), (v or '').strip().lower()
+
+def _gmail_message(mid, full):
+    d = _gmail_get('messages/' + mid, format='full' if full else 'metadata',
+                   metadataHeaders=['From', 'Subject', 'Date'])
+    hdr = {h['name'].lower(): h['value'] for h in (d.get('payload') or {}).get('headers', [])}
+    name, email = _parse_from(hdr.get('from'))
+    date = _dt.datetime.utcfromtimestamp(int(d.get('internalDate', '0')) / 1000) + _dt.timedelta(hours=5, minutes=30)
+    mailbox = os.environ.get('GMAIL_SYNC_MAILBOX', '')
+    return d, {
+        'id': 'GM' + mid, 'gmailId': mid, 'threadId': d.get('threadId'),
+        'fromName': name, 'fromEmail': email,
+        'subject': hdr.get('subject', '(no subject)'), 'snippet': _html.unescape(d.get('snippet', '')),
+        'date': date.strftime('%Y-%m-%d %H:%M'),
+        'link': 'https://mail.google.com/mail/u/?authuser=%s#all/%s' % (urllib.parse.quote(mailbox), d.get('threadId')),
+    }
+
+def _gmail_sync():
+    if not _gmail_configured():
+        raise Exception('Gmail sync set nahi hai. Railway me GOOGLE_SERVICE_ACCOUNT_JSON '
+                        'aur GMAIL_SYNC_MAILBOX add karein.')
+    try:
+        days = int(os.environ.get('GMAIL_SYNC_DAYS', '30'))
+    except ValueError:
+        days = 30
+    mailbox = os.environ['GMAIL_SYNC_MAILBOX'].lower()
+    domain = mailbox.split('@')[-1]
+
+    bills = _store_get('wiom_keka_email_bills', []) or []
+    reqs  = _store_get('wiom_keka_email_requests', []) or []
+    known = set(b['id'] for b in bills) | set(r['id'] for r in reqs)
+
+    # 1) Bills / invoices — any sender
+    bill_q = ('newer_than:%dd -in:sent -in:chats -category:promotions -category:social '
+              '(invoice OR bill OR receipt OR "tax invoice" OR "order confirmation" OR "payment received")') % days
+    bill_ids = _gmail_search(bill_q)
+    new_bills = 0
+    for mid in bill_ids:
+        if 'GM' + mid in known:
+            continue
+        d, item = _gmail_message(mid, full=True)
+        text = item['subject'] + '\n' + _gmail_text(d.get('payload') or {})
+        item.update(amount=_guess_amount(text), attachments=_gmail_attachments(d.get('payload') or {}),
+                    vendor=item['fromName'], status='Open')
+        bills.append(item)
+        known.add(item['id'])
+        new_bills += 1
+
+    # 2) Requests / issues — colleagues writing to the IT mailbox
+    emp_by_email = {(e.get('email') or '').lower(): e for e in (_store_get('wiom_keka_employees', []) or [])}
+    req_q = ('in:inbox newer_than:%dd from:%s -from:%s -from:noreply -from:no-reply '
+             '-category:promotions -category:social') % (days, domain, mailbox)
+    new_reqs = 0
+    for mid in _gmail_search(req_q):
+        if 'GM' + mid in known:
+            continue
+        _, item = _gmail_message(mid, full=False)
+        emp = emp_by_email.get(item['fromEmail'])
+        if emp:
+            item.update(empName=emp.get('name', ''), dept=emp.get('dept', ''), wiomId=emp.get('wiomId', ''))
+        item['status'] = 'Open'
+        reqs.append(item)
+        known.add(item['id'])
+        new_reqs += 1
+
+    # Keep the newest 500 of each so the store doesn't grow forever
+    bills = sorted(bills, key=lambda x: x.get('date', ''), reverse=True)[:500]
+    reqs  = sorted(reqs,  key=lambda x: x.get('date', ''), reverse=True)[:500]
+    _store_set('wiom_keka_email_bills', bills)
+    _store_set('wiom_keka_email_requests', reqs)
+    status = {'at': int(time.time()), 'ok': True, 'newBills': new_bills, 'newRequests': new_reqs,
+              'mailbox': mailbox}
+    _store_set('wiom_keka_gmail_sync_status', status)
+    return status
+
+@app.route('/api/gmail-sync', methods=['POST'])
+def api_gmail_sync():
+    try:
+        return jsonify(_gmail_sync())
+    except Exception as e:
+        _store_set('wiom_keka_gmail_sync_status', {'at': int(time.time()), 'ok': False, 'error': str(e)})
+        return jsonify({'ok': False, 'error': str(e)}), 500
+
+def _auto_gmail_sync_loop():
+    _time.sleep(90)
+    while True:
+        try:
+            # Several gunicorn workers each run this loop; skip if one just synced
+            last = (_store_get('wiom_keka_gmail_sync_status', {}) or {}).get('at', 0)
+            if time.time() - last >= 120:
+                d = _gmail_sync()
+                print('[gmail-sync] ok bills=%s requests=%s' % (d['newBills'], d['newRequests']), flush=True)
+        except Exception as e:
+            _store_set('wiom_keka_gmail_sync_status', {'at': int(time.time()), 'ok': False, 'error': str(e)})
+            print('[gmail-sync] error:', e, flush=True)
+        try:
+            mins = float(os.environ.get('GMAIL_SYNC_MINUTES', '15'))
+        except ValueError:
+            mins = 15
+        _time.sleep(max(60, mins * 60))
+
+if os.environ.get('GMAIL_AUTO_SYNC', '1') == '1' and _gmail_configured():
+    threading.Thread(target=_auto_gmail_sync_loop, daemon=True).start()
+
 # ─── SERVE PORTAL ──────────────────────────────────────────
 @app.route('/')
 def index():
