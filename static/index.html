@@ -2193,7 +2193,9 @@ function renderAssetTable() {
 
   // Individual filter predicates so each dropdown can show faceted (consistent) counts
   const isAvail = a => a.status==='Available' || a.status==='In Stock';
-  const mCat  = a => !filterCat  || (a.category||'')===filterCat;
+  // Laptops kept aside for the scrap vendor (name starts with [SCRAP]) get their own category in this list
+  const catOf = a => /^\[SCRAP\]/i.test(a.name||'') ? 'SCRAP VENDOR' : (a.category||'');
+  const mCat  = a => !filterCat  || catOf(a)===filterCat;
   const mType = a => !filterType || (a.category===cat0 && a.type===type0);
   const mStat = a => !filterStatus || (filterStatus==='Available' ? isAvail(a) : a.status===filterStatus);
   const mDept = a => !filterDept || a.dept===filterDept;
@@ -2249,9 +2251,9 @@ function renderAssetTable() {
 
   // Group rows by category so each type shows in its own section (laptops, accessories, monitors…)
   const COLS = bulkAssignMode ? 11 : 10;
-  const catIconMap = {'LAPTOPS':'bi-laptop','COMPUTER HARDWARE':'bi-pc-display','KEYBOARD':'bi-keyboard','MOUSE':'bi-mouse','MONITORS':'bi-display','MOBILES':'bi-phone','NETWORKING':'bi-router','SECURITY':'bi-shield-lock','ACCESSORIES':'bi-headphones','SOFTWARE':'bi-code-square'};
+  const catIconMap = {'LAPTOPS':'bi-laptop','COMPUTER HARDWARE':'bi-pc-display','KEYBOARD':'bi-keyboard','MOUSE':'bi-mouse','MONITORS':'bi-display','MOBILES':'bi-phone','NETWORKING':'bi-router','SECURITY':'bi-shield-lock','ACCESSORIES':'bi-headphones','SOFTWARE':'bi-code-square','SCRAP VENDOR':'bi-recycle'};
   const grp = {};
-  shown.forEach(a => { const c = a.category || 'Other'; (grp[c] = grp[c] || []).push(a); });
+  shown.forEach(a => { const c = catOf(a) || 'Other'; (grp[c] = grp[c] || []).push(a); });
   const groupOrder = Object.keys(grp).sort((x,y)=>grp[y].length-grp[x].length);
   // Within each category, separate rows into status sub-groups (Available / Assigned / …)
   const statusGroupOf = s => {
@@ -2297,7 +2299,7 @@ function renderAssetTable() {
     <div class="filters-row">
       <select id="f-cat" onchange="applyFilters()" style="font-weight:600">
         <option value="">All Categories</option>
-        ${[...new Set(allAssets.map(a=>a.category).filter(Boolean))].sort().map(c=>{const n=baseCat.filter(a=>a.category===c).length;return `<option value="${escH(c)}" ${filterCat===c?'selected':''}>${escH(c)} (${n})</option>`;}).join('')}
+        ${[...new Set(allAssets.map(catOf).filter(Boolean))].sort().map(c=>{const n=baseCat.filter(a=>catOf(a)===c).length;return `<option value="${escH(c)}" ${filterCat===c?'selected':''}>${escH(c)} (${n})</option>`;}).join('')}
       </select>
       <select id="f-stat" onchange="applyFilters()" style="font-weight:600">
         <option value="">All Statuses (${baseStat.length})</option>

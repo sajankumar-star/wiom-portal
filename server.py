@@ -461,6 +461,9 @@ def api_keka_sync():
                     a['serial'] = old['serial']
                     if old.get('name'):
                         a['name'] = old['name']
+                        # Re-derive category from the cleaned name (Keka's raw name was
+                        # the serial, so its category guess was wrong).
+                        a['category'], a['type'] = _asset_cat(a['name'], a.get('category') == 'LAPTOPS')
                 # A record retired in the portal (sold / damaged / duplicate) stays retired
                 # while Keka still lists it as available.
                 if old.get('status') == 'Retired' and a.get('status') == 'Available':
