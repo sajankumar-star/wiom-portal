@@ -413,6 +413,10 @@ def api_keka_sync():
                 'assetId': serial, 'serial': serial, 'category': cat, 'type': typ,
                 'location': _txt(a.get('location')) or emp.get('location', ''), 'condition': '',
                 'status': 'Assigned' if a_name else 'Available',
+                # Keka's own status (0 available, 1 not available, 2 assigned) — used
+                # below so assets marked "Not available" in Keka (repair / damaged /
+                # sold / lost) don't show as free stock in the portal.
+                'kekaStatus': a.get('status'),
                 'ack': 'Not Applicable', 'assignedTo': a_name,
                 'assignDate': ((a.get('assignedOn') or a.get('assignedDate') or '')[:10]) if a_name else '',
                 'wiomId': emp.get('wiomId', ''), 'dept': emp.get('dept', ''), 'empEmail': a_email,
@@ -426,6 +430,16 @@ def api_keka_sync():
         # into ONE row (Keka wins). Old rows kept the serial in `serial`; Keka
         # rows keep it in `assetId` — normalise both (trim + upper-case).
         existing_assets = _store_get('wiom_keka_assets', [])
+        def _is_na(x):
+            s = x.get('kekaStatus')
+            return not x.get('assignedTo') and str(s).strip().lower().replace(' ', '') in ('1', 'notavailable')
+        # Safety: Keka lists far more available than not-available stock. If most
+        # unassigned rows look "not available", the status code means something
+        # else — ignore it rather than wrongly retiring free stock.
+        _free = [x for x in keka_assets if not x.get('assignedTo')]
+        _na_ok = bool(_free) and sum(1 for x in _free if _is_na(x)) <= len(_free) // 2
+        def _keka_not_available(x):
+            return _na_ok and _is_na(x)
         def _akey(x):
             sn = (x.get('assetId') or x.get('serial') or '').strip().upper()
             return ('sn:' + sn) if sn else ('nm:' + (x.get('name') or '').strip().lower())
@@ -468,7 +482,13 @@ def api_keka_sync():
                 # while Keka still lists it as available.
                 if old.get('status') == 'Retired' and a.get('status') == 'Available':
                     a['status'] = 'Retired'
+                # Marked "Not available" in Keka: keep the portal's own reason status
+                # (Under Repair / Lost / Retired); otherwise it is out of stock → Retired.
+                if _keka_not_available(a):
+                    a['status'] = old.get('status') if old.get('status') in ('Under Repair', 'Lost / Stolen', 'Lost', 'Stolen', 'Retired') else 'Retired'
             else:
+                if _keka_not_available(a):
+                    a['status'] = 'Retired'
                 # Brand-new asset row: if it arrives already assigned, require ack.
                 if a.get('status') == 'Assigned' and new_to:
                     a['ack'] = 'Pending'
