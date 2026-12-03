@@ -184,8 +184,8 @@ def _store_set(key, value):
 def api_keka_sync():
     """Pull employees + assets from Keka HRMS and merge into the portal store."""
     if not (KEKA_CLIENT_ID and KEKA_CLIENT_SECRET and KEKA_API_KEY):
-        return jsonify({'ok': False, 'error': 'Keka credentials set nahi hain. Railway me '
-                        'KEKA_CLIENT_ID, KEKA_CLIENT_SECRET, KEKA_API_KEY environment variables add karein.'}), 400
+        return jsonify({'ok': False, 'error': 'Keka credentials are not set. Add the KEKA_CLIENT_ID, '
+                        'KEKA_CLIENT_SECRET and KEKA_API_KEY environment variables in Railway.'}), 400
     try:
         # Fetch Keka data via the helpdesk proxy. The portal's own server IP is blocked
         # by Keka's firewall, but the helpdesk's IP is allowed — so we ask it to fetch.
@@ -814,8 +814,8 @@ def _gmail_message(mid, full):
 
 def _gmail_sync():
     if not _gmail_configured():
-        raise Exception('Gmail sync set nahi hai. Railway me GOOGLE_SERVICE_ACCOUNT_JSON '
-                        'aur GMAIL_SYNC_MAILBOX add karein.')
+        raise Exception('Gmail sync is not set up. Add GOOGLE_SERVICE_ACCOUNT_JSON '
+                        'and GMAIL_SYNC_MAILBOX in Railway.')
     try:
         days = int(os.environ.get('GMAIL_SYNC_DAYS', '30'))
     except ValueError:

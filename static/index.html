@@ -24,8 +24,51 @@
   window.addEventListener('appinstalled', function(){ var b=document.getElementById('pwa-install-btn'); if(b) b.style.display='none'; });
   if ('serviceWorker' in navigator) { window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); }); }
 })();
-function pwaInstall(){ if (window.__pwaPrompt){ window.__pwaPrompt.prompt(); window.__pwaPrompt.userChoice.finally(function(){ window.__pwaPrompt=null; }); } else { alert("Install: From the Chrome menu (three dots), choose 'Install app' / 'Add to Home screen'."); } }
+function pwaInstall(){ if (window.__pwaPrompt){ window.__pwaPrompt.prompt(); window.__pwaPrompt.userChoice.finally(function(){ window.__pwaPrompt=null; }); } else { alert(T("Install: From the Chrome menu (three dots), choose 'Install app' / 'Add to Home screen'.", "Install: Chrome menu (teen dots) me 'Install app' / 'Add to Home screen' chuno.")); } }
+
+// ── Language: English (default) or Hinglish. Stored per browser; switching reloads the page. ──
+//   T('English text', 'Hinglish text') returns the text for the chosen language.
+//   HI_LABELS turns the fixed English menu/buttons into Hinglish when Hinglish is chosen.
+window.LANG = (function(){ try { return localStorage.getItem('wiom_lang') === 'hi' ? 'hi' : 'en'; } catch(e){ return 'en'; } })();
+window.T = function(en, hi){ return window.LANG === 'hi' ? hi : en; };
+window.setLang = function(l){ if (l === window.LANG) return; try { localStorage.setItem('wiom_lang', l); } catch(e){} location.reload(); };
+(function(){
+  var HI_LABELS = {
+    'All Assets':'Saare Assets', 'Assigned':'Assign kiye', 'Available':'Store me khaali', 'Returns':'Wapas aaye',
+    'Warranty & Reports':'Warranty aur Reports', 'Requests & Issues':'Requests aur Issues', 'Laptop Spend':'Laptop Kharcha',
+    'IT Expenses':'IT Kharcha', 'Data Health':'Data ki Jaanch', 'My Notes':'Meri Notes', 'Add Asset':'Asset Jodo',
+    'Install App':'App Install karo', 'Export CSV':'CSV Export karo', 'Loading your assets…':'Assets load ho rahe hain…',
+    'Search assets, employees, serials...  (Ctrl+K)':'Assets, employees, serial dhoondho...  (Ctrl+K)'
+  };
+  // Only menu, top bar, headings, buttons and table headers - never data cells.
+  var SCOPE = 'aside, .topbar, .page-header, h1, h2, h3, button, th, .dash-section-title, .nav-item, .ng-title';
+  function tr(root){
+    if (!root || !root.querySelectorAll) return;
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), n, k;
+    while ((n = w.nextNode())) {
+      k = n.nodeValue.trim();
+      if (k && HI_LABELS[k] && n.parentElement && n.parentElement.closest(SCOPE)) n.nodeValue = n.nodeValue.replace(k, HI_LABELS[k]);
+    }
+    root.querySelectorAll('input[placeholder]').forEach(function(i){ var p = HI_LABELS[i.placeholder]; if (p) i.placeholder = p; });
+  }
+  document.addEventListener('DOMContentLoaded', function(){
+    document.documentElement.lang = window.LANG === 'hi' ? 'hi-Latn' : 'en';
+    document.querySelectorAll('.lang-toggle button').forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-l') === window.LANG); });
+    if (window.LANG !== 'hi') return;
+    tr(document.body);
+    new MutationObserver(function(ms){ ms.forEach(function(m){ m.addedNodes.forEach(function(x){ if (x.nodeType === 1) tr(x); else if (x.nodeType === 3 && x.parentElement) tr(x.parentElement); }); }); })
+      .observe(document.body, { childList: true, subtree: true });
+  });
+})();
 </script>
+<style>
+.lang-toggle{display:flex;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;flex-shrink:0}
+.lang-toggle button{border:0;background:#fff;color:#64748b;font:600 12px Inter,sans-serif;padding:7px 10px;cursor:pointer}
+.lang-toggle button.active{background:#2563EB;color:#fff}
+.lang-side{display:none;padding:12px 16px}
+.lang-side .lang-toggle{border-color:rgba(255,255,255,.2);width:max-content}
+@media(max-width:860px){ .topbar .lang-toggle{display:none} .lang-side{display:block} }
+</style>
 <title>Wiom IT Hub</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -593,6 +636,7 @@ tbody td{padding:12px 14px;font-size:13px;color:#374151}
       <div class="nav-item" data-view="notes" onclick="navGo('notes')"><i class="bi bi-journal-text"></i><span>My Notes</span></div>
       <div class="nav-item" data-view="settings" onclick="navGo('settings')"><i class="bi bi-gear"></i><span>Settings</span></div>
       </div></div>
+      <div class="lang-side"><div class="lang-toggle" title="Language / Bhasha"><button data-l="en" onclick="setLang('en')">EN</button><button data-l="hi" onclick="setLang('hi')">Hinglish</button></div></div>
     </div>
   </aside>
 
@@ -606,6 +650,7 @@ tbody td{padding:12px 14px;font-size:13px;color:#374151}
         <input type="text" id="global-search" placeholder="Search assets, employees, serials...  (Ctrl+K)" autocomplete="off" oninput="globalSearch(this.value)" onkeydown="if(event.key==='Escape'){this.value='';globalSearch('');}else if(event.key==='Enter'){event.preventDefault();globalSearchEnter();}">
       </div>
       <div class="spacer"></div>
+      <div class="lang-toggle" title="Language / Bhasha"><button data-l="en" onclick="setLang('en')">EN</button><button data-l="hi" onclick="setLang('hi')">Hinglish</button></div>
       <button class="btn-add-asset" onclick="openAddModal()"><i class="bi bi-plus-lg"></i><span>Add Asset</span></button>
       <button id="pwa-install-btn" class="btn-scan" style="display:none" onclick="pwaInstall()"><i class="bi bi-download"></i><span>Install App</span></button>
       <div style="position:relative" id="notif-bell">
@@ -2614,7 +2659,7 @@ function editExpense(id) { openExpenseModal(id); }
 // ── GMAIL SYNC (bills → Expenses, IT inbox → Requests & Issues) ──
 function gmailSyncStatusLine() {
   const s = DB.get('gmail_sync_status', null);
-  if (!s) return '<span style="color:#aaa">Gmail sync abhi tak nahi chala.</span>';
+  if (!s) return '<span style="color:#aaa">' + T('Gmail sync has not run yet.','Gmail sync abhi tak nahi chala.') + '</span>';
   const when = new Date(s.at*1000).toLocaleString('en-IN');
   return s.ok
     ? `<span style="color:#16a34a">&#10003; Last sync ${escH(when)} · ${escH(s.mailbox||'')}</span>`
@@ -2625,7 +2670,7 @@ async function gmailSyncNow(btn) {
   btn.disabled = true; btn.innerHTML = '<i class="bi bi-hourglass-split"></i> Syncing...';
   try {
     const d = await fetch('/api/gmail-sync', {method:'POST'}).then(r=>r.json());
-    if (d.ok) showToast(`Gmail sync — ${d.newBills} naye bills, ${d.newRequests} nayi requests`, 'success');
+    if (d.ok) showToast(`Gmail sync — ${d.newBills} ${T('new bills','naye bills')}, ${d.newRequests} ${T('new requests','nayi requests')}`, 'success');
     else showToast('Gmail sync fail: ' + (d.error||'unknown'), 'error');
   } catch (e) { showToast('Gmail sync error: ' + e, 'error'); }
   await DB.init();
@@ -2680,7 +2725,7 @@ function renderGmailBills() {
       </div>
       <button class="btn btn-outline btn-sm" onclick="gmailSyncNow(this)"><i class="bi bi-arrow-repeat"></i> Sync Gmail</button>
     </div>
-    ${rows || '<div style="font-size:13px;color:#aaa;padding-top:12px">Koi naya bill/invoice email nahi hai.</div>'}
+    ${rows || '<div style="font-size:13px;color:#aaa;padding-top:12px">' + T('No new bill/invoice emails.','Koi naya bill/invoice email nahi hai.') + '</div>'}
   </div>`;
 }
 function renderGmailRequests() {
@@ -2695,7 +2740,7 @@ function renderGmailRequests() {
           <div style="font-size:11px;color:#aaa;margin-top:4px">${escH(r.date)}</div>
         </div>
         <div style="display:flex;flex-direction:column;gap:6px">
-          <a class="btn btn-sm btn-outline" href="${escH(r.link)}" target="_blank" rel="noopener"><i class="bi bi-reply"></i> Gmail mein kholo</a>
+          <a class="btn btn-sm btn-outline" href="${escH(r.link)}" target="_blank" rel="noopener"><i class="bi bi-reply"></i> ${T('Open in Gmail','Gmail mein kholo')}</a>
           <button class="btn btn-sm btn-outline" onclick="gmailItemAction('email_requests','${escH(r.id)}','Done')"><i class="bi bi-check2"></i> Mark Done</button>
           <button class="btn btn-sm btn-outline" onclick="gmailItemAction('email_requests','${escH(r.id)}','Ignored')">Ignore</button>
         </div>
@@ -2709,7 +2754,7 @@ function renderGmailRequests() {
       </div>
       <button class="btn btn-outline btn-sm" onclick="gmailSyncNow(this)"><i class="bi bi-arrow-repeat"></i> Sync Gmail</button>
     </div>
-    ${rows || '<div class="empty-state"><i class="bi bi-envelope-check"></i><p>Koi nayi email request nahi hai</p></div>'}`;
+    ${rows || '<div class="empty-state"><i class="bi bi-envelope-check"></i><p>' + T('No new email requests','Koi nayi email request nahi hai') + '</p></div>'}`;
 }
 
 function saveExpense() {
@@ -3234,7 +3279,7 @@ function markAckComplete(id) {
     delete assets[idx].issueNote; delete assets[idx].issueDate;
     saveAssets(assets);
     renderAck();
-    showToast(`✅ ${assets[idx].assignedTo||'Employee'} — Acknowledgement complete, list se hata diya`, 'success');
+    showToast(`✅ ${assets[idx].assignedTo||'Employee'} — ${T('Acknowledgement complete, removed from the list','Acknowledgement complete, list se hata diya')}`, 'success');
   }
 }
 
@@ -3413,7 +3458,7 @@ function bulkAddAssets() {
         <div style="font-weight:700;margin-bottom:6px"><i class="bi bi-info-circle"></i> CSV format (first row must be the header):</div>
         <code style="font-size:11px;color:#6b7280;word-break:break-all">${cols}</code>
         <div style="margin-top:8px"><a href="#" onclick="downloadBulkTemplate();return false" style="color:#2563EB;font-weight:600;text-decoration:none"><i class="bi bi-download"></i> Download sample template</a></div>
-        <div style="margin-top:4px;color:#6b7280">Zaroori columns: <b>category, type, assetId, name</b>. Baaki optional.</div>
+        <div style="margin-top:4px;color:#6b7280">${T('Required columns:','Zaroori columns:')} <b>category, type, assetId, name</b>. ${T('The rest are optional.','Baaki optional.')}</div>
       </div>
       <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
         <label class="btn btn-outline btn-sm" style="cursor:pointer;margin:0"><i class="bi bi-file-earmark-spreadsheet"></i> Choose CSV file<input type="file" accept=".csv,text/csv" style="display:none" onchange="bulkFileChosen(this)"></label>
@@ -3516,7 +3561,7 @@ function bulkImport() {
   saveAssets(assets);
   logAudit('Bulk Import', added + ' assets added, ' + skipped + ' skipped');
   document.getElementById('bulk-upload-modal')?.remove();
-  showToast(added + ' assets import ho gaye' + (skipped?(', ' + skipped + ' skip'):''), 'success');
+  showToast(added + T(' assets imported',' assets import ho gaye') + (skipped?(', ' + skipped + ' skip'):''), 'success');
   renderAssetList();
 }
 
@@ -6988,6 +7033,102 @@ function syncTimeAgo(epochSec) {
   if (s < 86400) return Math.floor(s/3600) + ' hr ago';
   return Math.floor(s/86400) + ' days ago';
 }
+// ── Dashboard "Live data" section: shows what the three sources already put in the store ──
+//   Keka  → employees (joiners / exits) via /api/keka-sync      (key sync_status, employees, assets)
+//   Zoho  → Zoho Books IT bills via the daily it-portal-refresh  (key it_report: it[], src.zoho)
+//   Gmail → vendor invoices not yet in Zoho (it_report.gpend) + IT inbox requests (email_requests)
+function liveSourcesHTML(assets) {
+  const pad = n => String(n).padStart(2,'0');
+  const now = new Date();
+  const todayStr = now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());
+  const ym = todayStr.slice(0,7);
+  const fmtD = s => { if(!s) return ''; const d=new Date(String(s).slice(0,10)); return isNaN(d)?escH(s):d.toLocaleDateString('en-IN',{day:'numeric',month:'short'}); };
+  const inr = n => '₹' + Math.round(Number(n)||0).toLocaleString('en-IN');
+  const daysFrom = s => Math.round((new Date(String(s).slice(0,10)) - new Date(todayStr)) / 864e5);
+
+  const st  = DB.get('sync_status', null);
+  const itr = DB.get('it_report', null);
+  const gst = DB.get('gmail_sync_status', null);
+  const src = (itr && itr.src) || {};
+  const kekaDate = st && st.at ? new Date(st.at*1000) : null;
+  const kekaDay = kekaDate ? kekaDate.getFullYear()+'-'+pad(kekaDate.getMonth()+1)+'-'+pad(kekaDate.getDate()) : '';
+  const gmailDay = [src.gmail, gst && gst.at ? new Date(gst.at*1000).toISOString().slice(0,10) : ''].filter(Boolean).sort().pop() || '';
+  const chip = (label, icon, day, extra, failed) => {
+    const fresh = day === todayStr && !failed;
+    const ago = day ? (day===todayStr ? T('today','aaj') : Math.abs(daysFrom(day))+T(' days ago',' din pehle')) : T('never','kabhi nahi');
+    const col = failed ? '#dc2626' : fresh ? '#16a34a' : '#d97706';
+    const bg  = failed ? '#fef2f2' : fresh ? '#f0fdf4' : '#fffbeb';
+    return `<div style="flex:1;min-width:170px;background:${bg};border:1px solid ${col}33;border-radius:10px;padding:9px 12px;display:flex;align-items:center;gap:10px">
+      <i class="bi ${icon}" style="color:${col};font-size:17px"></i>
+      <div style="min-width:0"><div style="font-size:12px;font-weight:700;color:#0B1220">${label}</div>
+      <div style="font-size:11px;color:${col}">${failed ? 'Sync FAIL' : T('Updated ','Update ') + ago}${extra ? ' · ' + extra : ''}</div></div></div>`;
+  };
+  const kekaFailed = st && st.ok === false;
+  const sourcesRow = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+    ${chip('Keka (HR + assets)', 'bi-people-fill', kekaDay, kekaDate && !kekaFailed ? syncTimeAgo(st.at) : '', kekaFailed)}
+    ${chip('Zoho Books (IT bills)', 'bi-receipt', src.zoho || '', '', false)}
+    ${chip('Gmail (invoices + IT mails)', 'bi-envelope-fill', gmailDay, '', false)}
+  </div>`;
+
+  // Keka people: upcoming exits (with assets still to recover), recent joiners (laptop given?)
+  const emps = getEmployees() || [];
+  const heldBy = e => assets.filter(a => a.status==='Assigned' && ((e.wiomId && String(a.wiomId)===String(e.wiomId)) || (e.email && (a.empEmail||'').toLowerCase()===e.email.toLowerCase())));
+  const exits = emps.filter(e => e.exitDate && daysFrom(e.exitDate) >= 0 && daysFrom(e.exitDate) <= 45)
+    .map(e => ({e, held: heldBy(e)})).sort((x,y) => x.e.exitDate < y.e.exitDate ? -1 : 1);
+  const exHeld = assets.filter(a => a.exEmployee && a.status==='Assigned');
+  const joiners = emps.filter(e => e.joinDate && daysFrom(e.joinDate) <= 0 && daysFrom(e.joinDate) >= -30)
+    .map(e => ({e, lap: heldBy(e).some(a => a.type==='Laptop' || a.type==='Desktop')}))
+    .sort((x,y) => x.e.joinDate < y.e.joinDate ? 1 : -1);
+  const row = (left, right, rcol) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #f3f4f6;font-size:12px">
+    <span style="color:#1a1a2e;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${left}</span>
+    <span style="color:${rcol||'#6b7280'};white-space:nowrap;font-weight:600">${right}</span></div>`;
+  const empty = t => `<div style="color:#aaa;font-size:12px;padding:6px 0">${t}</div>`;
+  const peopleCard = `<div class="dash-card" style="min-width:0">
+    <div class="dash-section-title"><i class="bi bi-person-lines-fill" style="color:#2563EB"></i> Keka — Joiners &amp; Exits</div>
+    <div style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;margin:4px 0 2px">${T('Exits in the next 45 days','Exit agle 45 din')} (${exits.length})</div>
+    ${exits.slice(0,6).map(x => row(`${escH(x.e.name)} <span style="color:#9ca3af">${escH(x.e.dept||'')}</span>`,
+        `${fmtD(x.e.exitDate)} · ${x.held.length ? x.held.length + ' asset recover' : 'no asset'}`, x.held.length ? '#dc2626' : '#16a34a')).join('') || empty(T('No exits','Koi exit nahi'))}
+    ${exHeld.length ? `<div onclick="navGo('assigned')" style="cursor:pointer;margin-top:6px;font-size:12px;color:#dc2626;font-weight:600"><i class="bi bi-exclamation-triangle-fill"></i> ${exHeld.length} ${T('assets with ex-employees — recovery pending →','asset ex-employees ke paas — recovery baaki →')}</div>` : ''}
+    <div style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;margin:12px 0 2px">${T('Joined in the last 30 days','Joined pichhle 30 din')} (${joiners.length})</div>
+    ${joiners.slice(0,6).map(x => row(`${escH(x.e.name)} <span style="color:#9ca3af">${escH(x.e.dept||'')}</span>`,
+        `${fmtD(x.e.joinDate)} · ${x.lap ? T('laptop given','laptop diya') : T('no laptop','laptop nahi')}`, x.lap ? '#16a34a' : '#d97706')).join('') || empty(T('No new joiners','Koi naya joiner nahi'))}
+  </div>`;
+
+  // Zoho Books IT bills (it_report.it rows: [date, vendor, cat, item, qty, amount, billNo, source])
+  const bills = (itr && Array.isArray(itr.it)) ? itr.it : [];
+  const monthRows = bills.filter(r => String(r[0]).startsWith(ym));
+  const monthTotal = monthRows.reduce((s,r) => s + (Number(r[5])||0), 0);
+  const billNos = new Set(monthRows.map(r => r[6] || (r[0]+r[1])));
+  const recentBills = bills.slice().sort((a,b) => String(a[0]) < String(b[0]) ? 1 : -1).slice(0,6);
+  const zohoCard = `<div class="dash-card" style="min-width:0">
+    <div class="dash-section-title"><i class="bi bi-receipt" style="color:#0891b2"></i> Zoho Books — IT Bills</div>
+    <div style="display:flex;gap:10px;margin:4px 0 8px">
+      <div onclick="navGo('itreport')" style="cursor:pointer;flex:1;background:#ecfeff;border-radius:10px;padding:8px 10px"><div style="font-size:11px;color:#64748b">${T('IT spend this month','Is mahine IT kharcha')}</div><div style="font-size:17px;font-weight:800;color:#0891b2">${inr(monthTotal)}</div></div>
+      <div onclick="navGo('itreport')" style="cursor:pointer;flex:1;background:#f8fafc;border-radius:10px;padding:8px 10px"><div style="font-size:11px;color:#64748b">${T('Bills this month','Is mahine bills')}</div><div style="font-size:17px;font-weight:800;color:#0B1220">${billNos.size}</div></div>
+    </div>
+    ${recentBills.map(r => row(`${fmtD(r[0])} · ${escH(r[1])} <span style="color:#9ca3af">${escH(String(r[3]||'').slice(0,40))}</span>`, inr(r[5]), '#0B1220')).join('') || empty(T('No Zoho data yet','Zoho data abhi nahi aaya'))}
+    <div onclick="navGo('itreport')" style="cursor:pointer;margin-top:6px;font-size:12px;color:#2563EB;font-weight:600">${T('Open IT Report →','IT Report kholo →')}</div>
+  </div>`;
+
+  // Gmail: vendor invoices not yet booked in Zoho + open IT mails/requests
+  const gpend = (itr && Array.isArray(itr.gpend)) ? itr.gpend : [];
+  const openReqs = (DB.get('email_requests', []) || []).filter(r => r.status==='Open')
+    .sort((a,b) => String(a.date) < String(b.date) ? 1 : -1);
+  const gmailCard = `<div class="dash-card" style="min-width:0">
+    <div class="dash-section-title"><i class="bi bi-envelope-fill" style="color:#dc2626"></i> Gmail — Invoices &amp; IT Mails</div>
+    <div style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;margin:4px 0 2px">${T('Invoices not yet in Zoho','Invoice aaya, Zoho me chadhana baaki')} (${gpend.length})</div>
+    ${gpend.slice(0,4).map(g => row(`${fmtD(g[0])} · ${escH(g[1])} <span style="color:#9ca3af">${escH(String(g[2]||'').slice(0,40))}</span>`, escH(g[3]||'—'), '#d97706')).join('') || empty(T('All invoices are in Zoho','Sab invoice Zoho me hain'))}
+    <div style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;margin:12px 0 2px">Open IT requests (${openReqs.length})</div>
+    ${openReqs.slice(0,4).map(r => row(`${escH(r.empName||r.fromName||'')} <span style="color:#9ca3af">${escH(String(r.subject||'').slice(0,45))}</span>`, fmtD(r.date))).join('') || empty(T('No open requests','Koi open request nahi'))}
+    <div onclick="navGo('inbox')" style="cursor:pointer;margin-top:6px;font-size:12px;color:#2563EB;font-weight:600">${T('Open Requests &amp; Issues →','Requests &amp; Issues kholo →')}</div>
+  </div>`;
+
+  return `<div class="dash-card dash-section" style="margin-bottom:20px">
+    <div class="dash-section-title"><i class="bi bi-broadcast" style="color:#2563EB"></i> Live data — Keka · Zoho · Gmail</div>
+    ${sourcesRow}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px">${peopleCard}${zohoCard}${gmailCard}</div>
+  </div>`;
+}
 function syncBarHTML() {
   const st = DB.get('sync_status', null);
   const failed = st && st.ok === false;
@@ -7237,6 +7378,8 @@ function renderDashboard() {
       <span style="font-size:16px;font-weight:700;color:${c.col}">${c.val}</span>
     </div>`).join('')}
   </div>
+
+  ${liveSourcesHTML(assets)}
 
   ${chartsHTML}
 
