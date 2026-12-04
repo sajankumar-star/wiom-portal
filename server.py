@@ -61,6 +61,12 @@ def _api_gate():
     if (push_tok and request.method == 'POST' and path == '/api/set/wiom_keka_it_report'
             and hmac.compare_digest(request.headers.get('X-IT-Push-Token', ''), push_tok)):
         return
+    # The same token may also READ data keys (for the OM phone agent's refresh),
+    # but never the users key, and never write or delete.
+    if (push_tok and request.method == 'GET' and path.startswith('/api/get/')
+            and path != '/api/get/wiom_keka_users'
+            and hmac.compare_digest(request.headers.get('X-IT-Push-Token', ''), push_tok)):
+        return
     if not _valid_token(request.cookies.get('portal_auth', '')):
         return jsonify({'ok': False, 'error': 'auth required'}), 401
 
