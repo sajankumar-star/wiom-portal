@@ -1215,7 +1215,7 @@ tbody td{padding:12px 14px;font-size:13px;color:#374151}
         </div>
         <span class="add-desc-link" onclick="toggleDesc()"><i class="bi bi-plus"></i> Add Description</span>
         <div class="form-group" id="desc-group" style="display:none">
-          <label>Description / Specs</label>
+          <label>IT notes (internal)</label>
           <textarea id="f-desc" rows="2" placeholder="Optional description"></textarea>
         </div>
 
@@ -3171,7 +3171,7 @@ function sendAckReminder(id) {
   const reminderAsset = {
     ...a,
     assignedTo: a.assignedTo||'Employee',
-    desc: a.desc||'—', ram: a.ram||'—', storage: a.storage||'—', processor: a.processor||'—'
+    ram: a.ram||'—', storage: a.storage||'—', processor: a.processor||'—'
   };
 
   // Build HTML email for reminder
@@ -3187,7 +3187,7 @@ function sendAckReminder(id) {
     ['Asset Name', a.name], ['Asset ID', a.assetId], ['Serial No', a.serial||'—'],
     ['Category', (a.category||'')+(a.type?' / '+a.type:'')],
     ['Processor', a.processor||'—'], ['RAM', a.ram||'—'],
-    ['Storage', a.storage||'—'], ['Configuration', a.desc||'—'],
+    ['Storage', a.storage||'—'],
     ['Assigned On', a.assignDate||'—'], ['Items Given', (a.itemsGiven||[]).join(', ')||'—']
   ];
 
@@ -3651,6 +3651,16 @@ function editAsset(id) {
   document.getElementById('asset-modal').classList.add('show');
 }
 
+// a.desc holds the IT team's own notes (bill checks, data fixes, recovery notes) - it is not
+// a spec line, so it is shown under "IT notes" and never sent to employees.
+function assetSpecs(a) {
+  if (!a) return '';
+  const hw = [a.processor, a.ram, a.storage].filter(Boolean);
+  if (hw.length) return hw.join(' · ');
+  const n = String(a.name||''), i = n.indexOf(',');
+  return i > 0 ? n.slice(i+1).split(',').map(x=>x.trim()).filter(Boolean).join(' · ') : '';
+}
+function assetNotes(a) { return String((a&&a.desc)||'').split(' | ').map(x=>x.trim()).filter(Boolean); }
 // ── Asset Health Score (0-100) ──
 function assetHealth(a) {
   let score = 0; const reasons = [];
@@ -3662,7 +3672,7 @@ function assetHealth(a) {
   // Condition good (20)
   if (a.condition==='New'||a.condition==='Good') score+=20; else if(a.condition) reasons.push('Condition: '+a.condition); else reasons.push('No condition set');
   // Acknowledged if assigned (20)
-  if (a.status==='Assigned') { if(a.ack==='Completed') score+=20; else reasons.push('Acknowledgement pending'); } else score+=20;
+  if (a.status==='Assigned') { if(a.ack==='Completed'||a.ack==='Not Applicable') score+=20; else reasons.push('Acknowledgement pending'); } else score+=20;
   // Complete info: serial + purchased + vendor (20 = ~7 each)
   let info=0; if(a.serial)info+=7; if(a.purchased)info+=7; if(a.vendor)info+=6;
   score+=info; if(info<20){ const m=[]; if(!a.serial)m.push('serial'); if(!a.purchased)m.push('purchase date'); if(!a.vendor)m.push('vendor'); reasons.push('Missing: '+m.join(', ')); }
@@ -3740,7 +3750,7 @@ function viewAsset(id) {
           ${infoRow('Location', [escH(a.location||''), escH(a.locDetail||'')].filter(Boolean).join(' — '))}
           ${infoRow('Condition', badgeCondition(a.condition))}
           ${(a.qty!=null) ? infoRow('Quantity in Stock', escH(String(a.qty)) + ((a.minQty!=null && Number(a.qty)<=Number(a.minQty)) ? ' <span style="color:#f97316;font-weight:700">(LOW STOCK)</span>' : '')) : ''}
-          ${infoRow('Specs / Config', escH(a.desc))}
+          ${infoRow('Specs / Config', escH(assetSpecs(a)))}
           ${a.brand?infoRow('Brand / Model', escH([a.brand,a.model].filter(Boolean).join(' '))):''}
           ${a.os?infoRow('Operating System', escH(a.os)):''}
           ${a.mac?infoRow('MAC Address', `<code>${escH(a.mac)}</code>`):''}
@@ -3762,7 +3772,7 @@ function viewAsset(id) {
           ${infoRow('Wiom ID', escH(a.wiomId))}
           ${infoRow('Department', escH(a.dept))}
           ${infoRow('Email', a.empEmail?`<a href="mailto:${escH(a.empEmail)}" style="color:#2563EB">${escH(a.empEmail)}</a>`:'—')}
-          ${infoRow('Manager', escH(a.managerName))}
+          ${infoRow('Manager', escH(String(a.managerName||'').replace(/\s+/g,' ').trim()))}
           ${infoRow('Manager Email', a.managerEmail?`<a href="mailto:${escH(a.managerEmail)}" style="color:#2563EB">${escH(a.managerEmail)}</a>`:'—')}
           ${infoRow('Assign Date', escH(a.assignDate))}
           ${infoRow('Items Given', (a.itemsGiven&&a.itemsGiven.length)?a.itemsGiven.map(i=>`<span style="background:#DBEAFE;color:#2563EB;padding:2px 8px;border-radius:10px;font-size:11px;margin-right:4px">${escH(i)}</span>`).join(''):'—')}
@@ -3780,6 +3790,13 @@ function viewAsset(id) {
   }
 
   html += `</div></div>`;
+
+  const notes = assetNotes(a);
+  if (notes.length) {
+    html += `
+    <div class="section-divider" style="margin-top:4px">${T('IT notes / history','IT notes / history')}</div>
+    <ul style="margin:0 0 16px;padding-left:18px;font-size:12.5px;color:#4b5563;line-height:1.55">${notes.map(n=>`<li>${escH(n)}</li>`).join('')}</ul>`;
+  }
 
   // Depreciation section
   if (a.price) {
@@ -5072,7 +5089,7 @@ function saveAssign() {
 
 function buildAssignEmailBody(a) {
   const es = DB.get('email_settings', {itHeadName:'Sajan Kumar', itHeadEmail:'sajan.kumar@wiom.in'});
-  return `Dear ${a.assignedTo},\n\nAn asset has been assigned to you. Please acknowledge receipt at the earliest.\n\nAsset Details\n─────────────────────\nAsset Name     : ${a.name}\nAsset ID       : ${a.assetId}\nSerial No      : ${a.serial||'—'}\nCategory       : ${a.category} / ${a.type}\nConfiguration  : ${a.desc||'—'}\nRAM            : ${a.ram||'—'}\nStorage        : ${a.storage||'—'}\nProcessor      : ${a.processor||'—'}\n\nAssignment Details\n─────────────────────\nEmployee Name  : ${a.assignedTo}\nWiom ID        : ${a.wiomId||'—'}\nDepartment     : ${a.dept||'—'}\nManager        : ${a.managerName||'—'}\nAssign Date    : ${a.assignDate||'—'}\nItems Given    : ${(a.itemsGiven||[]).join(', ')||'—'}\nCondition      : ${a.assignCondition||'—'}\n${a.assignNotes?'Notes          : '+a.assignNotes+'\n':''}\nACTION REQUIRED: Please reply to this email confirming receipt.\n\nRegards,\n${es.itHeadName||'Sajan Kumar'}\nIT Team — Wiom\n${es.itHeadEmail||'sajan.kumar@wiom.in'}`;
+  return `Dear ${a.assignedTo},\n\nAn asset has been assigned to you. Please acknowledge receipt at the earliest.\n\nAsset Details\n─────────────────────\nAsset Name     : ${a.name}\nAsset ID       : ${a.assetId}\nSerial No      : ${a.serial||'—'}\nCategory       : ${a.category} / ${a.type}\nRAM            : ${a.ram||'—'}\nStorage        : ${a.storage||'—'}\nProcessor      : ${a.processor||'—'}\n\nAssignment Details\n─────────────────────\nEmployee Name  : ${a.assignedTo}\nWiom ID        : ${a.wiomId||'—'}\nDepartment     : ${a.dept||'—'}\nManager        : ${a.managerName||'—'}\nAssign Date    : ${a.assignDate||'—'}\nItems Given    : ${(a.itemsGiven||[]).join(', ')||'—'}\nCondition      : ${a.assignCondition||'—'}\n${a.assignNotes?'Notes          : '+a.assignNotes+'\n':''}\nACTION REQUIRED: Please reply to this email confirming receipt.\n\nRegards,\n${es.itHeadName||'Sajan Kumar'}\nIT Team — Wiom\n${es.itHeadEmail||'sajan.kumar@wiom.in'}`;
 }
 
 function showEmailNotification(a) {
@@ -5680,13 +5697,11 @@ function buildHtmlEmailBody(a, type) {
   const detailRows = isReturn ? [
     ['Asset Name', a.name], ['Asset ID', a.assetId], ['Serial No', a.serial||'—'],
     ['Category', (a.category||'') + ' / ' + (a.type||'')],
-    ['Processor', a.processor||'—'], ['RAM', a.ram||'—'], ['Storage', a.storage||'—'],
-    ['Configuration', a.desc||'—']
+    ['Processor', a.processor||'—'], ['RAM', a.ram||'—'], ['Storage', a.storage||'—']
   ] : [
     ['Asset Name', a.name], ['Asset ID', a.assetId], ['Serial No', a.serial||'—'],
     ['Category', (a.category||'') + ' / ' + (a.type||'')],
-    ['Processor', a.processor||'—'], ['RAM', a.ram||'—'], ['Storage', a.storage||'—'],
-    ['Configuration', a.desc||'—']
+    ['Processor', a.processor||'—'], ['RAM', a.ram||'—'], ['Storage', a.storage||'—']
   ];
   const assignRows = isReturn ? [
     ['Returned By', a.empName||a.assignedTo||'—'], ['Wiom ID', a.wiomId||'—'],
