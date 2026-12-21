@@ -2247,7 +2247,7 @@ function renderAssetTable() {
   const mLoc  = a => !filterLoc  || a.location===filterLoc;
   const mCond = a => !filterCond || a.condition===filterCond;
   const mSrch = a => { if(!filterSearch) return true; const q=filterSearch.toLowerCase();
-    return (a.name||'').toLowerCase().includes(q)||(a.assetId||'').toLowerCase().includes(q)||(a.assignedTo||'').toLowerCase().includes(q)||(a.wiomId||'').toLowerCase().includes(q)||(a.dept||'').toLowerCase().includes(q)||(a.location||'').toLowerCase().includes(q); };
+    return (a.name||'').toLowerCase().includes(q)||(a.assetId||'').toLowerCase().includes(q)||(a.assignedTo||'').toLowerCase().includes(q)||(a.wiomId||'').toLowerCase().includes(q)||(a.dept||'').toLowerCase().includes(q)||(a.location||'').toLowerCase().includes(q)||(a.serial||'').toLowerCase().includes(q)||(a.empEmail||'').toLowerCase().includes(q); };
 
   // Faceted count bases — each base applies every filter EXCEPT its own, so dropdown counts stay consistent
   const baseCat  = allAssets.filter(a=> mType(a)&&mStat(a)&&mDept(a)&&mLoc(a)&&mCond(a)&&mSrch(a));
@@ -2934,8 +2934,8 @@ function filterAssignedTable() {
       <td><strong>${escH(a.name)}</strong><br><span style="font-size:11px;color:#aaa">${escH(a.category)} / ${escH(a.type)}</span></td>
       <td><code style="background:#f5f5f5;padding:2px 6px;border-radius:4px;font-size:11px">${escH(dispId(a))}</code></td>
       <td class="email-cell" title="${escH(a.empEmail||'')}">${escH(a.empEmail||'—')}</td>
-      <td>${escH(a.assignDate||a.purchased||'—')}</td>
-      <td>${(a.itemsGiven&&a.itemsGiven.length)?`<span style="font-size:11px;color:#555">${a.itemsGiven.join(', ')}</span>`:'—'}</td>
+      <td>${escH(a.assignDate||'—')}</td>
+      <td>${(a.itemsGiven&&a.itemsGiven.length)?`<span style="font-size:11px;color:#555">${escH(a.itemsGiven.join(', '))}</span>`:'—'}</td>
       <td>${badgeAck(a.ack||'Pending')}</td>
       <td>
         <button class="btn btn-outline btn-sm" onclick="viewAsset('${escH(a.id)}')"><i class="bi bi-eye"></i></button>
@@ -2987,8 +2987,8 @@ function renderAssigned() {
       <td><strong>${escH(a.name)}</strong><br><span style="font-size:11px;color:#aaa">${escH(a.category)} / ${escH(a.type)}</span></td>
       <td><code style="background:#f5f5f5;padding:2px 6px;border-radius:4px;font-size:11px">${escH(dispId(a))}</code></td>
       <td class="email-cell" title="${escH(a.empEmail||'')}">${escH(a.empEmail||'—')}</td>
-      <td>${escH(a.assignDate||a.purchased||'—')}</td>
-      <td>${(a.itemsGiven&&a.itemsGiven.length)?`<span style="font-size:11px;color:#555">${a.itemsGiven.join(', ')}</span>`:'—'}</td>
+      <td>${escH(a.assignDate||'—')}</td>
+      <td>${(a.itemsGiven&&a.itemsGiven.length)?`<span style="font-size:11px;color:#555">${escH(a.itemsGiven.join(', '))}</span>`:'—'}</td>
       <td>${badgeAck(a.ack||'Pending')}</td>
       <td>
         <button class="btn btn-outline btn-sm" onclick="viewAsset('${escH(a.id)}')"><i class="bi bi-eye"></i></button>
@@ -3180,7 +3180,7 @@ function sendAckReminder(id) {
   const rowHtml = (rows) => rows.filter(r=>r[1]&&r[1]!=='—').map(([label, val]) => `
     <tr>
       <td style="padding:8px 14px;color:#0B1220;font-weight:600;font-size:13px;white-space:nowrap;width:160px;border-bottom:1px solid #DBEAFE">${label}</td>
-      <td style="padding:8px 14px;color:#222;font-size:13px;border-bottom:1px solid #DBEAFE">${val}</td>
+      <td style="padding:8px 14px;color:#222;font-size:13px;border-bottom:1px solid #DBEAFE">${escH(val)}</td>
     </tr>`).join('');
 
   const detailRows = [
@@ -3464,7 +3464,7 @@ function bulkAddAssets() {
         <label class="btn btn-outline btn-sm" style="cursor:pointer;margin:0"><i class="bi bi-file-earmark-spreadsheet"></i> Choose CSV file<input type="file" accept=".csv,text/csv" style="display:none" onchange="bulkFileChosen(this)"></label>
         <span style="font-size:12px;color:#888">or paste CSV text below</span>
       </div>
-      <textarea id="bulk-csv-text" placeholder="${cols}&#10;IT,Laptop,LP-101,Dell Latitude,SN123,Delhi HO,Good,2025-01-10,2027-01-10,In Store,,INV-9,Dell,55000" style="width:100%;height:120px;padding:10px;border:1px solid #ddd;border-radius:8px;font-family:monospace;font-size:12px" oninput="document.getElementById('bulk-preview-wrap').innerHTML=''"></textarea>
+      <textarea id="bulk-csv-text" placeholder="${cols}&#10;IT,Laptop,LP-101,Dell Latitude,SN123,Delhi HO,Good,2025-01-10,2027-01-10,Available,,INV-9,Dell,55000" style="width:100%;height:120px;padding:10px;border:1px solid #ddd;border-radius:8px;font-family:monospace;font-size:12px" oninput="document.getElementById('bulk-preview-wrap').innerHTML=''"></textarea>
       <div style="display:flex;gap:10px;margin-top:12px">
         <button class="btn btn-outline btn-sm" onclick="bulkPreview()"><i class="bi bi-eye"></i> Preview</button>
         <button class="btn btn-primary btn-sm" onclick="bulkImport()"><i class="bi bi-check2-circle"></i> Import</button>
@@ -3478,7 +3478,7 @@ function bulkAddAssets() {
 
 function downloadBulkTemplate() {
   const header = 'category,type,assetId,name,serial,location,condition,purchased,warranty,status,assignedTo,invoice,vendor,price';
-  const sample = 'IT,Laptop,LP-101,Dell Latitude 5420,SN12345,Delhi HO,Good,2025-01-10,2027-01-10,In Store,,INV-9001,Dell,55000';
+  const sample = 'IT,Laptop,LP-101,Dell Latitude 5420,SN12345,Delhi HO,Good,2025-01-10,2027-01-10,Available,,INV-9001,Dell,55000';
   const blob = new Blob([header+'\n'+sample+'\n'], {type:'text/csv'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a'); a.href=url; a.download='asset-bulk-template.csv'; a.click();
@@ -3513,7 +3513,7 @@ function bulkRowsFromText() {
   return rows.map(r=>({
     category:r.category||'', type:r.type||'', assetId:r.assetid||r.assetId||r['asset id']||'', name:r.name||'',
     serial:r.serial||'', location:r.location||'', condition:r.condition||'Good', purchased:r.purchased||'',
-    warranty:r.warranty||'', status:r.status||'In Store', assignedTo:r.assignedto||r.assignedTo||'',
+    warranty:r.warranty||'', status:(!r.status||/^in store$/i.test(r.status))?'Available':r.status, assignedTo:r.assignedto||r.assignedTo||'',
     invoice:r.invoice||'', vendor:r.vendor||'', price:parseFloat(r.price)||0
   }));
 }
@@ -3533,9 +3533,9 @@ function bulkPreview() {
   }).join('');
   wrap.innerHTML = `
     <div style="display:flex;gap:14px;margin-bottom:8px;font-size:13px;font-weight:600">
-      <span style="color:#16a34a">✓ ${valid} import honge</span>
-      <span style="color:#d97706">⧗ ${dup} duplicate skip</span>
-      <span style="color:#dc2626">✕ ${invalid} invalid skip</span>
+      <span style="color:#16a34a">✓ ${valid} ${T('will be imported','import honge')}</span>
+      <span style="color:#d97706">⧗ ${dup} ${T('duplicates skipped','duplicate skip')}</span>
+      <span style="color:#dc2626">✕ ${invalid} ${T('invalid skipped','invalid skip')}</span>
     </div>
     <div style="overflow:auto;max-height:280px;border:1px solid #eee;border-radius:8px">
       <table style="width:100%;border-collapse:collapse"><thead><tr style="background:#fafafa;position:sticky;top:0">
@@ -4492,7 +4492,7 @@ function exportCSV() {
   const headers = ['Asset ID','Asset Name','Serial No','Category','Type','Location','Condition','Status','Assigned To','Purchase Date','Warranty','Invoice No','Vendor'];
   const rows = assets.map(a=>[a.assetId,a.name,a.serial||'',a.category,a.type,a.location,a.condition,a.status,a.assignedTo||'',a.purchased||'',a.warranty||'',a.invoice||'',a.vendor||''].map(v=>'"'+String(v||'').replace(/"/g,'""')+'"').join(','));
   const csv = [headers.join(','),...rows].join('\r\n');
-  const blob = new Blob([csv],{type:'text/csv'});
+  const blob = new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'Wiom_Assets_'+new Date().toISOString().slice(0,10)+'.csv';
@@ -4508,18 +4508,22 @@ function getFilteredAssetsForExport() {
   const fSearch = (document.getElementById('f-search')?.value||'').toLowerCase();
   const fDept = document.getElementById('f-dept')?.value||'';
   const fType = document.getElementById('f-typefilter')?.value||'';
+  const fCat = document.getElementById('f-cat')?.value||'';
   let cat0='', type0='';
   if (fType) { const p=fType.split('|'); cat0=p[0]||''; type0=p[1]||''; }
+  const catOf = a => /^\[SCRAP\]/i.test(a.name||'') ? 'SCRAP VENDOR' : (a.category||'');
   return getAssets().filter(a => {
+    if (fCat && catOf(a)!==fCat) return false;
     if (fType && !(a.category===cat0 && a.type===type0)) return false;
     if (fLoc && a.location!==fLoc) return false;
     if (fDept && a.dept!==fDept) return false;
     if (fCond && a.condition!==fCond) return false;
-    if (fStat && a.status!==fStat) return false;
+    if (fStat && !(fStat==='Available' ? (a.status==='Available'||a.status==='In Stock') : a.status===fStat)) return false;
     if (fSearch) {
       const m = (a.name||'').toLowerCase().includes(fSearch) || (a.assetId||'').toLowerCase().includes(fSearch)
         || (a.assignedTo||'').toLowerCase().includes(fSearch) || (a.wiomId||'').toLowerCase().includes(fSearch)
-        || (a.dept||'').toLowerCase().includes(fSearch) || (a.location||'').toLowerCase().includes(fSearch);
+        || (a.dept||'').toLowerCase().includes(fSearch) || (a.location||'').toLowerCase().includes(fSearch)
+        || (a.serial||'').toLowerCase().includes(fSearch) || (a.empEmail||'').toLowerCase().includes(fSearch);
       if (!m) return false;
     }
     return true;
@@ -4531,7 +4535,7 @@ function exportFilteredCSV() {
   const headers = ['Asset ID','Asset Name','Serial No','Category','Type','Location','Condition','Status','Assigned To','Purchase Date','Warranty','Invoice No','Vendor'];
   const rows = assets.map(a=>[a.assetId,a.name,a.serial||'',a.category,a.type,a.location,a.condition,a.status,a.assignedTo||'',a.purchased||'',a.warranty||'',a.invoice||'',a.vendor||''].map(v=>'"'+String(v||'').replace(/"/g,'""')+'"').join(','));
   const csv = [headers.join(','),...rows].join('\r\n');
-  const blob = new Blob([csv],{type:'text/csv'});
+  const blob = new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'Wiom_Assets_filtered_'+new Date().toISOString().slice(0,10)+'.csv';
@@ -4817,7 +4821,7 @@ function ssSubmitRequest(id, kind) {
   });
   DB.set('employee_requests', reqs);
   document.getElementById('ss-modal').style.display='none';
-  ssToast('✅ Request submitted — IT team dekhega');
+  ssToast(T('✅ Request submitted — the IT team will look into it','✅ Request submitted — IT team dekhega'));
 }
 
 function ssToast(msg) {
@@ -5690,7 +5694,7 @@ function buildHtmlEmailBody(a, type) {
   const es = DB.get('email_settings', {itHeadName:'Sajan Kumar', itHeadEmail:'sajan.kumar@wiom.in'});
   const isReturn = type === 'return';
   const title = isReturn ? 'Asset Return Notification' : 'Asset Assignment Notification';
-  const portalAckUrl = `http://localhost:8765/Wiom_Keka_Portal.html?ack=${encodeURIComponent(a.assetId||a.id||'')}`;
+  const portalAckUrl = `${location.origin}/?ack=${encodeURIComponent(a.assetId||a.id||'')}`;
   const actionText = isReturn
     ? 'The above asset has been successfully returned to the IT department.'
     : `Please click the button below to acknowledge receipt of this asset.<br><br><a href="${portalAckUrl}" style="display:inline-block;background:#2563EB;color:#fff;text-decoration:none;padding:12px 28px;border-radius:8px;font-size:14px;font-weight:700;margin-top:4px">✅ Click Here to Acknowledge</a>`;
@@ -5717,7 +5721,7 @@ function buildHtmlEmailBody(a, type) {
   const rowHtml = (rows) => rows.filter(r=>r[1]&&r[1]!=='—'||true).map(([label, val]) => `
     <tr>
       <td style="padding:8px 14px;color:#0B1220;font-weight:600;font-size:13px;white-space:nowrap;width:160px;border-bottom:1px solid #DBEAFE">${label}</td>
-      <td style="padding:8px 14px;color:#222;font-size:13px;border-bottom:1px solid #DBEAFE">${val}</td>
+      <td style="padding:8px 14px;color:#222;font-size:13px;border-bottom:1px solid #DBEAFE">${escH(val)}</td>
     </tr>`).join('');
 
   return `<!DOCTYPE html><html><body style="margin:0;padding:0;background:#f4f4f8;font-family:Arial,sans-serif">
@@ -5842,7 +5846,7 @@ async function kekaSyncNow() {
     const d = await r.json();
     if (d.ok) {
       out.innerHTML = '<span style="color:#16a34a;font-weight:600">&#10003; Sync complete!</span> '
-        + d.employeesFromKeka + ' employees, ' + d.assetsFromKeka + ' assets Keka se aaye. '
+        + d.employeesFromKeka + ' employees, ' + d.assetsFromKeka + ' assets ' + T('received from Keka. ','Keka se aaye. ')
         + '(Total now: ' + d.employees + ' employees, ' + d.assets + ' assets). Reloading page...';
       setTimeout(function(){ location.reload(); }, 1600);
     } else {
@@ -7228,13 +7232,15 @@ function renderDashboard() {
   const pendingAck = assets.filter(a=>a.ack==='Pending').length;
   const today = new Date(); today.setHours(0,0,0,0);
   const in30 = new Date(today); in30.setDate(today.getDate()+30);
+  // Sold / scrapped / lost assets need no warranty or replacement action
+  const isLive = a => !['Retired','Lost','Lost / Stolen','Stolen'].includes(a.status);
   const expiringWarranty = assets.filter(a=>{
-    if (!a.warranty) return false;
+    if (!a.warranty || !isLive(a)) return false;
     const d = new Date(a.warranty); d.setHours(0,0,0,0);
     return d >= today && d <= in30;
   }).sort((a,b)=>new Date(a.warranty)-new Date(b.warranty));
   const expiredWarranty = assets.filter(a=>{
-    if (!a.warranty) return false;
+    if (!a.warranty || !isLive(a)) return false;
     const d = new Date(a.warranty); if (isNaN(d)) return false; d.setHours(0,0,0,0);
     return d < today;
   }).length;
@@ -7253,7 +7259,7 @@ function renderDashboard() {
 
   const pendingAckAssets = assets.filter(a=>a.ack==='Pending').slice(0,5);
   const repairLog = DB.get('repair_log',[]);
-  const underRepairRecs = repairLog.filter(r=>r.status==='Sent for Repair'||r.status==='In Progress').slice(0,5);
+  const underRepairRecs = repairLog.filter(r=>!isRepairDone(r.status) && r.status!=='Cannot Repair').slice(0,5);
 
   const underRepair = assets.filter(a=>a.status==='Under Repair').length;
   const returnedCount = (DB.get('return_history',[])||[]).length;
@@ -7266,7 +7272,7 @@ function renderDashboard() {
   const issuesReported = assets.filter(a=>a.ack==='Issue Reported' && afterBase(a.issueDate)).length;
   const openRequests = (DB.get('employee_requests',[])||[]).filter(r=>r.status==='Open').length;
   const repairOver7 = (DB.get('repair_log',[])||[]).filter(r=>{
-    if (r.status==='Completed'||r.status==='Returned') return false;
+    if (isRepairDone(r.status) || r.status==='Ready' || r.status==='Cannot Repair') return false;
     if (!r.sentDate) return false;
     const sd = new Date(r.sentDate); sd.setHours(0,0,0,0);
     if (sd < ALERT_BASE) return false;
@@ -7286,7 +7292,7 @@ function renderDashboard() {
   const missingSerial = assets.filter(a=>!a.serial && a.type!=='SIM' && a.type!=='Bags' && a.qty==null && afterBase(a.createdOn)).length;
   const replaceDue = assets.filter(a=>{
     if(a.type!=='Laptop'&&a.type!=='Desktop') return false;
-    if(!a.purchased) return false;
+    if(!a.purchased || !isLive(a)) return false;
     const yrs=(today-new Date(a.purchased))/(1000*60*60*24*365);
     return yrs>=3.5;
   }).length;
@@ -7535,6 +7541,7 @@ function repairStatusBadge(s) {
 }
 // Repair lifecycle stages (maps old + new statuses to a stage index)
 const REPAIR_STAGES = ['Reported','Sent to Vendor','Under Repair','Ready','Received','Closed'];
+function isRepairDone(st) { return ['Repaired','Received','Closed','Completed','Returned'].includes(st); }
 function repairStageIndex(status) {
   const alias = {
     'Reported':0, 'Sent for Repair':1, 'Sent to Vendor':1, 'In Progress':2, 'Under Repair':2,
@@ -7650,7 +7657,7 @@ function saveRepairLog() {
     if (rIdx>=0) {
       Object.assign(log[rIdx], {vendor, issue, sentDate, expectedReturn, estimatedCost, priority, status, actualCost, returnDate, notes});
       // Update asset status based on repair status
-      if (status === 'Repaired') {
+      if (isRepairDone(status)) {
         assets[aIdx].status = 'Available';
         log[rIdx].actualCost = actualCost;
         log[rIdx].returnDate = returnDate;
@@ -7688,14 +7695,17 @@ function renderRepairs() {
   const log = DB.get('repair_log',[]);
   const assets = getAssets();
   const underRepairCount = assets.filter(a=>a.status==='Under Repair').length;
-  const repairedCount = log.filter(r=>r.status==='Repaired').length;
+  const repairedCount = log.filter(r=>isRepairDone(r.status)).length;
   const totalCost = log.reduce((s,r)=>{
     const c = parseFloat(r.actualCost)||parseFloat(r.estimatedCost)||0;
     return s + c;
   },0);
 
-  const filters = ['All','Sent for Repair','In Progress','Repaired','Cannot Repair'];
-  const filtered = repairFilter==='All' ? log : log.filter(r=>r.status===repairFilter);
+  const filters = ['All','Open','Done','Cannot Repair'];
+  const filtered = repairFilter==='All' ? log
+    : repairFilter==='Done' ? log.filter(r=>isRepairDone(r.status))
+    : repairFilter==='Open' ? log.filter(r=>!isRepairDone(r.status) && r.status!=='Cannot Repair')
+    : log.filter(r=>r.status===repairFilter);
 
   const rows = filtered.map(r=>`
     <tr>

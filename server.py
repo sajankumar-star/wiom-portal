@@ -475,6 +475,15 @@ def api_keka_sync():
                 for f in ('vendor', 'invoice', 'desc', 'photo', 'price', 'warranty', 'purchased', 'condition', 'location'):
                     if not a.get(f) and old.get(f):
                         a[f] = old.get(f)
+                # Keep every other field the portal added (repair/issue notes, items given,
+                # hardware specs, history). Fields about the previous holder are dropped
+                # when the asset has moved to a different person.
+                _moved = a.get('status') == 'Assigned' and new_to and new_to != old_to
+                _holder_fields = ('itemsGiven', 'issueNote', 'issueDate', 'issueResolvedDate', 'ackTime',
+                                  'ackBy', 'ackDevice', 'reminderCount', 'assignCondition')
+                for f, v in old.items():
+                    if f not in a and not (_moved and f in _holder_fields):
+                        a[f] = v
                 # Keep a cleaned-up model name / real serial (set when Keka had name and
                 # serial swapped, e.g. an IMEI in the name) instead of Keka's raw text.
                 if old.get('serial') and old.get('serial') != (old.get('assetId') or ''):
@@ -522,7 +531,12 @@ def api_keka_sync():
             em = (a.get('empEmail') or '').strip().lower()
             wi = str(a.get('wiomId') or '').strip()
             nm = (a.get('assignedTo') or '').strip().lower()
-            holder_active = (em and em in _active_emails) or (wi and wi in _active_wiom) or (nm in _active_names)
+            # Match on email / Wiom ID when we have them; the name is only a fallback.
+            # Names repeat (two "Manoj Kumar"s), so a leaver would otherwise look active.
+            if em or wi:
+                holder_active = (em in _active_emails) or (wi in _active_wiom)
+            else:
+                holder_active = nm in _active_names
             a['exEmployee'] = not holder_active
             if not holder_active:
                 ex_held += 1
