@@ -919,6 +919,11 @@ def _auto_gmail_sync_loop():
 if os.environ.get('GMAIL_AUTO_SYNC', '1') == '1' and _gmail_configured():
     threading.Thread(target=_auto_gmail_sync_loop, daemon=True).start()
 
+# ─── ZOZO READ-ONLY CONNECTOR (MCP) ────────────────────────
+# Off until ZOZO_MCP_SECRET is set. URL: /mcp/<ZOZO_MCP_SECRET>
+import zozo_mcp
+zozo_mcp.register(app, _store_get, get_db)
+
 # ─── SERVE PORTAL ──────────────────────────────────────────
 @app.route('/')
 def index():
