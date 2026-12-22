@@ -17,7 +17,7 @@ SECRET_FIELD = re.compile(r'pass|secret|token|api.?key|otp|pin$', re.I)
 
 
 def _secret_ok(given):
-    want = os.environ.get('ZOZO_MCP_SECRET', '')
+    want = os.environ.get('ZOZO_MCP_SECRET', '').strip()
     if len(want) < 24 or not given:
         return False
     return hmac.compare_digest(hashlib.sha256(given.encode()).digest(), hashlib.sha256(want.encode()).digest())
