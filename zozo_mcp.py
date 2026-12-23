@@ -17,7 +17,7 @@ BLOCKED = {'users', 'email_settings', 'session_user', 'seeded', 'last_backup_dat
 SECRET_FIELD = re.compile(r'pass|secret|token|api.?key|otp|pin$', re.I)
 
 
-ZOZO_KEY_SHA256 = '786b7b046844ae718edf16f2a879cb968b3d702d85449f06216e39e73fb6e504'
+ZOZO_KEY_SHA256 = 'bfc26f0fbba3aafed754554662d422d024c468313f4a981dd72651ea9dede24a'
 
 
 def _secret_ok(given):
