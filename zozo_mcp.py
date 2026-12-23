@@ -2,8 +2,9 @@
 so Claude / Zozo can answer questions about IT Hub data: laptop spend, IT spend,
 assets, laptop holders, sold laptops, repairs and the other portal lists.
 
-Off until ZOZO_MCP_SECRET (a long random string) is set in Railway.
-The connector URL is then:  https://<host>/mcp/<ZOZO_MCP_SECRET>
+The connector URL is  https://<host>/mcp/<key>.  The key is checked against
+ZOZO_MCP_SECRET if that is set in Railway, otherwise against ZOZO_KEY_SHA256
+below: only the SHA-256 of the key lives here, never the key itself.
 Nothing here writes or deletes anything.
 """
 import hashlib, hmac, json, os, re
@@ -16,11 +17,15 @@ BLOCKED = {'users', 'email_settings', 'session_user', 'seeded', 'last_backup_dat
 SECRET_FIELD = re.compile(r'pass|secret|token|api.?key|otp|pin$', re.I)
 
 
+ZOZO_KEY_SHA256 = '786b7b046844ae718edf16f2a879cb968b3d702d85449f06216e39e73fb6e504'
+
+
 def _secret_ok(given):
-    want = os.environ.get('ZOZO_MCP_SECRET', '').strip()
-    if len(want) < 24 or not given:
+    if not given or len(given) < 24:
         return False
-    return hmac.compare_digest(hashlib.sha256(given.encode()).digest(), hashlib.sha256(want.encode()).digest())
+    env = os.environ.get('ZOZO_MCP_SECRET', '').strip()
+    want = hashlib.sha256(env.encode()).digest() if len(env) >= 24 else bytes.fromhex(ZOZO_KEY_SHA256)
+    return hmac.compare_digest(hashlib.sha256(given.encode()).digest(), want)
 
 
 def _scrub(v):
