@@ -336,6 +336,11 @@ tbody td{padding:12px 14px;font-size:13px;color:#374151}
 .modal-header .mh-right{display:flex;gap:8px;align-items:center}
 .modal-close{background:none;border:none;font-size:20px;color:#888;cursor:pointer;padding:4px}
 .modal-close:hover{color:#333}
+/* Asset details: title on its own line, buttons wrap below it, close stays in the corner */
+#view-modal .modal-header{flex-wrap:wrap;gap:12px;position:relative;flex-shrink:0}
+#view-modal .modal-header h3{flex:1 1 100%;padding-right:40px}
+#view-modal .modal-header .mh-right{flex-wrap:wrap}
+#view-modal .modal-header .modal-close{position:absolute;top:12px;right:18px}
 .modal-body{display:flex;flex:1;overflow:hidden}
 .modal-left{width:200px;flex-shrink:0;background:#2d2d3e;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#aaa;font-size:13px;padding:24px}
 .modal-left i{font-size:32px;color:#666}
@@ -1546,13 +1551,41 @@ const DB = {
   set: (k, v) => {
     const key = 'wiom_keka_'+k;
     DB._cache[key] = v;
+    DB._writes++;
     localStorage.setItem(key, JSON.stringify(v));
     if (IS_HOSTED) {
+      DB._saving++;
       fetch('/api/set/'+encodeURIComponent(key), {
         method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify(v)
-      }).catch(()=>{});
+      }).catch(()=>{}).finally(()=>{ DB._saving--; });
     }
+  },
+  _writes: 0,   // local saves so far
+  _saving: 0,   // saves still on their way to the server
+  // Pull newer server data into an already open window. Returns true if anything changed.
+  // Dropped if the user saved something meanwhile, so a local edit is never undone.
+  refresh: async () => {
+    if (!IS_HOSTED || DB._saving) return false;
+    const w = DB._writes;
+    const res = await fetch('/api/keys');
+    if (!res.ok) return false;
+    const {keys} = await res.json();
+    const got = await Promise.all(keys.map(async k => {
+      const r = await fetch('/api/get/'+encodeURIComponent(k));
+      return [k, r.ok ? (await r.json()).data : null];
+    }));
+    if (DB._writes !== w || DB._saving) return false;
+    let changed = false;
+    got.forEach(([k, data]) => {
+      if (data === null || data === undefined) return;
+      const s = JSON.stringify(data);
+      if (s === JSON.stringify(DB._cache[k])) return;
+      DB._cache[k] = data;
+      try { localStorage.setItem(k, s); } catch(e) {}
+      if (k !== 'wiom_keka_sync_status' && k !== 'wiom_keka_recently_viewed') changed = true;
+    });
+    return changed;
   },
   init: async () => {
     if (!IS_HOSTED) return;
@@ -2006,6 +2039,50 @@ window.addEventListener('popstate', function(e) {
   } catch(err) {}
   window._restoringView = false;
 });
+
+// ── LIVE REFRESH ──
+// A window left open used to keep showing the data from when it was opened. Now it
+// reloads when the user comes back to it, and every 2 minutes while it is visible.
+const LIVE_VIEWS = ['dashboard','summary','list','assigned','accessories','returns','warranty','categories','expenses','inbox','ack','health'];
+let _liveBusy = false, _liveLast = Date.now();
+async function liveRefresh() {
+  if (!currentUser || document.hidden || _liveBusy || Date.now() - _liveLast < 15000) return;
+  // Never pull data from under someone who is filling in a form or dialog.
+  if (_liveFormOpen()) return;
+  _liveBusy = true;
+  try {
+    if (await DB.refresh() && !_liveFormOpen()) _liveRedraw();
+  } catch(e) { console.warn('Live refresh failed', e); }
+  _liveLast = Date.now();
+  _liveBusy = false;
+}
+function _liveFormOpen() {
+  if (document.querySelector('.modal-overlay.show:not(#view-modal), .modal.show, .confirm-overlay.show')) return true;
+  if ([...document.body.children].some(e => e.style.position === 'fixed' && e.style.display !== 'none' && e.id !== 'mobile-backdrop')) return true;
+  const f = document.activeElement;
+  return !!f && /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName);
+}
+function _liveRedraw() {
+  const vm = document.getElementById('view-modal');
+  if (vm && vm.classList.contains('show') && window._viewAssetId) viewAsset(window._viewAssetId);
+  if (currentModule !== 'assets' || LIVE_VIEWS.indexOf(currentView) < 0) return;
+  const mc = document.getElementById('main-content');
+  const y = window.scrollY, my = mc ? mc.scrollTop : 0;
+  // Keep the filters the user has set on this page.
+  const vals = mc ? [...mc.querySelectorAll('input[id],select[id]')].filter(e => e.type !== 'checkbox' && e.type !== 'file').map(e => [e.id, e.value]) : [];
+  window._restoringView = true;
+  try {
+    switchView(currentView);
+    let restored = false;
+    vals.forEach(([id, v]) => { const e = document.getElementById(id); if (e && e.value !== v) { e.value = v; restored = true; } });
+    if (restored && currentView === 'list') applyFilters();
+  } catch(e) {}
+  window._restoringView = false;
+  window.scrollTo(0, y); if (mc) mc.scrollTop = my;
+}
+document.addEventListener('visibilitychange', liveRefresh);
+window.addEventListener('focus', liveRefresh);
+setInterval(liveRefresh, 120000);
 
 // ══════════════════════════════════════════════
 //  HELPERS
@@ -3719,6 +3796,7 @@ function lifecycleStageHTML(a) {
 function viewAsset(id) {
   const a = getAssets().find(x=>x.id===id);
   if (!a) return;
+  window._viewAssetId = id;
   addRecentlyViewed(id);
   document.querySelectorAll('.dropdown-menu.show').forEach(m=>m.classList.remove('show'));
 
